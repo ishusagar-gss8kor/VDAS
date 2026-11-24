@@ -149,9 +149,5 @@ Only calibration data is compared, including curve and map axes. Descriptions, u
 Customer-DCM-Inspector/
 ├── dist/
 │   └── Customer_DCM_Inspector.exe   ← run this
-├── docs/
-│   └── hero.svg
-├── README.md
-└── <your DCM folder>/
-    └── Output/                      ← reports appear here
+└── README.md
 ```
