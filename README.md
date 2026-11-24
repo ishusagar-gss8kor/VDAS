@@ -1,104 +1,157 @@
-# ETAS DCM DFC Analyzer
+<p align="center">
+  <img src="docs/hero.svg" alt="Customer DCM Inspector overview" width="100%">
+</p>
 
-## DFC Assessment Studio (Windows Desktop)
+<p align="center">
+  <img alt="platform" src="https://img.shields.io/badge/platform-Windows-0078d4">
+  <img alt="install" src="https://img.shields.io/badge/install-none%20(.exe)-0f8a5f">
+  <img alt="input" src="https://img.shields.io/badge/input-.dcm-007c89">
+  <img alt="output" src="https://img.shields.io/badge/output-HTML%20%2B%20Excel-b86e00">
+</p>
 
-Launch `dist/Customer_DCM_Inspector.exe`. This portable, single-file application
-bundles Python, Tkinter and Excel support. Python and Excel do not need to be
-installed on the destination PC. The original scripts and command launcher are
-retained for compatibility.
+# Customer DCM Inspector
 
-1. Select the primary DCM and optionally a comparison DCM.
-2. Select **Run Assessment**. Both the primary assessment and optional calibration
-	comparison remain available in the workspace.
-3. Use the tabs for metadata, DFC/PCode overview, configuration, DINH FID/limit
-	pairs, all linked scalar parameters, the calibration inventory, review findings and comparison.
-4. Select **Export Excel** or **Export HTML** to write reports to the selected
-	report folder. By default this is `reports` beside the executable (or beside
-	the source script when running Python), never Documents or the temporary
-	PyInstaller extraction directory. Comparison runs create three reports per
-	format: a complete assessment for DCM 1, a complete assessment for DCM 2, and
-	the filtered calibration comparison. Existing files require overwrite confirmation.
+> Open an Customer Calibration file (`.dcm`) and instantly see its DFC fault codes, P-Codes, DFC configuration and DINH inhibition data. Add a second DCM to see what changed between two software versions.
 
-**Comparison scope** defaults to **All calibrations**, including non-DSM labels.
-Choose **DSM** before running when only diagnostic calibrations are required.
-In **Comparison**, the **Calibrations** selector defaults to **Value changes
-only**, comparing values of labels present in both files. **Common labels**
-includes unchanged shared labels. **Differences only** also includes file-only
-labels; **All**, **Unchanged**, **Only in DCM 1** and **Only in DCM 2** are
-available. Absence from a partial export is not proof of an addition or deletion.
-Numeric formatting and data line wrapping do not count as value changes; text
-content and calibration block types/dimensions remain significant.
-Comparison Excel/HTML exports follow this selector and Search and include a
-scope/coverage summary computed before filtering.
-Both individual DCM assessments remain complete regardless of the comparison
-filter. Select **All** and clear Search to export the entire comparison.
-Assessment files use each DCM's own filename; matching filenames from different
-folders receive `_DCM1` and `_DCM2` suffixes to prevent overwrites.
+Run the executable from the `dist` folder.
 
-The supplied `icon2.png` is used in the header, window/dialog icons, Windows
-taskbar identity and executable icon. It is embedded in the executable, so no
-external image file is required for the packaged app. CSV save dialogs also
-default to the tool's `reports` folder. Choose a writable tool directory; report
-creation errors are shown without falling back to Documents.
+## What you can do
 
-Enhancements include background processing, debounced search, sortable columns,
-250-record pages, comparison status filters, full selected-record details,
-copying a selected record with Ctrl+C, and CSV export of all filtered records
-(not just the visible page). DINH details retain all FID/limit pairs without
-clipping them to a single table row. Review findings flag missing/invalid code
-components, zero PCodes and unpaired DINH entries. These are review hints, not
-ECU-specific compliance or safety judgments; zero codes may be intentional.
+| I want to… | How |
+|---|---|
+| Review the DFCs in a DCM, with DTCO, FTB and P-Code | Select one DCM and click **Analyze DCM** |
+| Check DFC masks, fault class and priority | Click **Open DFC Configuration** after analysis |
+| See which FIDs inhibit each DFC | Click **Open DINH Assessment** after analysis |
+| Find missing P-Codes | Check the **Missing P-Codes** card on the DCM Information page |
+| See what changed between two DCMs | Select a second DCM, then click **Analyze DCM** |
 
-The **PCode / DTC** field in DFC Overview filters the code column specifically.
-Enter `0x013300` or `013300` for an exact 3-byte match, or `P0133` / `0133`
-to match every fault type for that DTC. Standard `P`, `C`, `B` and `U` notation
-is supported, including a fault-type suffix such as `P013300`. Separate multiple
-codes with commas, semicolons or spaces. This filter combines with Search;
-**Clear** resets both fields. Invalid codes show a validation message instead
-of silently matching unrelated text. CSV exports include all matching rows.
+## Quick start
 
-Excel and HTML retain the original four assessment views and add **Calibration
-Inventory** with every supported scalar, array, curve, map and axis block.
-Files without DFES DTCO/fault-type DFC mapping labels show an explicit assessment
-status and their actual calibration inventory, rather than an unexplained empty
-assessment. DFCs and PCodes cannot be reconstructed if these labels are not in
-the input export. Declared DCM encodings, including EUC-KR, are respected.
-All Parameters and
-Review Findings can be exported separately through their CSV controls. Reports
-are generated locally; no input files are uploaded. Report files can contain
-proprietary calibration information and should be handled accordingly.
-
-### Rebuild the Executable
-
-Use a full Windows Python 3.10+ installation with Tkinter and pip. In PowerShell:
-
-```powershell
-.\Build_Executable.ps1 -Python 'C:\Path\To\Python310\python.exe'
+```mermaid
+flowchart LR
+    A["1. Open<br/>dist/ folder"] --> B["2. Run the<br/>.exe"]
+    B --> C["3. Select<br/>Input DCM"]
+    C --> D["4. Optional:<br/>second DCM"]
+    D --> E["5. Click<br/>Analyze DCM"]
+    E --> F["6. Open the<br/>Output folder"]
 ```
 
-Alternatively omit `-Python` when the standard `py` launcher is installed.
-The build uses a local `.venv`, installs pinned dependencies, runs the test suite,
-and packages a no-console executable in `dist`. Internet/package-index access is
-needed only for the initial build dependencies. Rebuild on the target architecture
-when a different Windows architecture is required. This is an unsigned executable;
-corporate allowlisting or Windows SmartScreen approval may be required.
+1. Open the `dist` folder and double-click `Customer_DCM_Inspector.exe`.
+2. Click **Browse** next to **Input DCM** and select your `.dcm` file.
+3. *(Optional)* Select an **Additional DCM** to compare against.
+4. *(Optional)* Change the **Output folder**. By default it is an `Output` folder next to your first DCM.
+5. Click **Analyze DCM**.
+6. When the completion dialog appears, open the HTML or Excel report from the path it shows.
 
-Build intermediates (`build`, `__pycache__`, the generated `.spec` file and
-`.venv`) are disposable and are not needed to run the executable. The build
-script recreates the environment and intermediates when required. Inputs,
-existing reports, original launchers, source code and tests are retained.
+> [!NOTE]
+> Your DCM files are only read. They are never modified.
 
-To run from source with the build environment:
+> [!TIP]
+> If your build file has a different name, run that `.exe` in `dist`. The steps are the same.
 
-```powershell
-.\.venv\Scripts\python.exe Customer_DCM_Inspector.py
-.\.venv\Scripts\python.exe -m unittest test_assessment_studio -v
+## Choose a mode
+
+```mermaid
+flowchart TD
+    S["Start"] --> Q{"Did you select an<br/>Additional DCM?"}
+    Q -- No --> A["Single-DCM analysis<br/>4 report views"]
+    Q -- Yes --> B["Comparison only<br/>DSM calibration changes"]
 ```
 
-## Original Analyzer
+| | Single DCM | Compare two DCMs |
+|---|---|---|
+| Inputs | Input DCM | Input DCM + Additional DCM |
+| You get | DCM Information, DFC Overview, DFC Configuration, DINH Assessment | DSM Comparison |
+| Standard report | Yes | **No**, comparison files only |
 
-Single DCM mode preserves the existing DCM Information, DFC Overview, DFC Configuration and DINH Assessment reports in `Output`.
+## Where your reports go
 
-With two DCMs, the tool generates a DSM-focused comparison report only. It compares supported DCM calibration/data blocks (scalar values, arrays, curves and maps) whose labels relate to DFC, FID, DINH/inhibit, DSM/DSMA/SMAD, DFES, DIUMPR/IUMPR, DTC or OBD. Label matching is case-insensitive.
+| Mode | Files created in the `Output` folder |
+|---|---|
+| Single | `<name>_DFC_Analysis.html` and `<name>_DFC_Analysis.xlsx` |
+| Comparison | `<dcm1>_vs_<dcm2>_Calibration_Comparison.html` and `.xlsx` |
 
-Comparison columns are Calibration, DCM 1 Value, DCM 2 Value, and Change. Change identifies unchanged content, changed content/size, or labels present only in one file. The HTML report includes search and change filters.
+The HTML report opens in any browser and works offline. The Excel workbook has matching sheets with wrapped text and frozen headers.
+
+## Reading the single-DCM report
+
+| View | What you see |
+|---|---|
+| **DCM Information** | Dataset, Software Version, ECU, CPU type, creator, creation date, file size, and summary cards: total DFCs, DFC-linked parameters, `FESTWERT` blocks scanned, unique DTCO, unique P-Codes, missing P-Codes |
+| **DFC Overview** | One row per DFC with description, DTCO, FTB and 3-byte PCode |
+| **DFC Configuration** | Control mask, disable mask, fault class mask and priority class per DFC. The HTML view also lists every DFC-linked calibration parameter. |
+| **DINH Assessment** | Each DFC's inhibitable FIDs and limit conditions, one pair per line, plus an FID count |
+
+Use the search box on each HTML page and in the Configuration and DINH windows to filter rows.
+
+### How to read a PCode
+
+A PCode is the DTCO followed by the fault type (FTB), shown as `0x` and six hex digits.
+
+```text
+DTCO 0x1A2B  +  FTB 0x1C  →  PCode 0x1A2B1C
+```
+
+- A blank PCode means the DTCO or fault type was missing or invalid in the DCM.
+- `0x000000` is counted as a **missing P-Code** in the summary.
+
+### Priority and tester visibility class
+
+The class value of each DFC is looked up in the `DFES_xClsPrio_CA` list, counting from zero. If the value is missing or out of range, or the list is not in the DCM, the cell is left blank instead of guessed.
+
+### DINH reading guide
+
+Each line reads `<FID>  |  <inhibit limit condition>`. FIDs and limits are paired by position in the DCM. If one list is longer, the extra entry appears with an empty partner. **FID Count** is the number of FIDs listed for that DFC.
+
+## Reading a comparison report
+
+The comparison covers DSM-related calibrations only. Each one gets a result:
+
+| Result | Meaning |
+|---|---|
+| ⚪ **No change** | Same data in both DCMs |
+| 🟡 **Value/content changed** | Data differs, same number of data points |
+| 🟡 **Value/content and size changed** | Data differs and the count changed, shown as `old → new data points` |
+| 🟢 **Added in DCM 2** | Only in the second DCM |
+| 🔴 **Removed from DCM 2** | Only in the first DCM |
+
+Only calibration data is compared, including curve and map axes. Descriptions, units and other metadata are ignored, so they never show up as changes. In the HTML report, use the search box and the change filter (**All**, **Changed/added/removed**, **No change**) to focus on what matters.
+
+## Troubleshooting
+
+| Problem | What to try |
+|---|---|
+| Windows SmartScreen or antivirus warns about the `.exe` | Unsigned internal tools can trigger this. Confirm the file came from your team, then choose **Run anyway** or ask IT to allow it. |
+| Nothing happens after clicking Analyze | Check that the Input DCM path is set and the file ends in `.dcm`. |
+| Error about the output folder | Choose a folder you can write to in the **Output folder** field. |
+| Report has few or no DFCs | The DCM may not use the expected naming. See Limitations. |
+| Special characters look wrong | The tool tries several text encodings. Check the original file in a text editor. |
+| Path contains unusual characters | Copy the DCM to a simple path such as `C:\Work\` and try again. |
+
+## Known limitations
+
+<details>
+<summary><b>Show limitations</b></summary>
+
+- **DSQ labels:** `DSQ_` calibrations are not yet in the comparison scope.
+- **Broad IUMPR match:** any label containing `IUMPR` is compared, so a few non-DSM labels may appear.
+- **DCM variants:** the tool expects standard line-based DCM blocks. Unusual files may be partially read, so check the counts on the DCM Information page.
+- **Standard analysis scope:** DFCs and configuration come from `FESTWERT` calibrations, while DINH and the priority list use their own block readers.
+- **Missing P-Codes:** only `0x000000` is counted, while invalid values leave the PCode blank.
+- **Priority mapping:** the class value is treated as a zero-based index. Confirm this matches your ECU's convention.
+- **Validation:** check results against a DCM you know before using them for release decisions.
+
+</details>
+
+## Folder layout
+
+```text
+Customer-DCM-Inspector/
+├── dist/
+│   └── Customer_DCM_Inspector.exe   ← run this
+├── docs/
+│   └── hero.svg
+├── README.md
+└── <your DCM folder>/
+    └── Output/                      ← reports appear here
+```
