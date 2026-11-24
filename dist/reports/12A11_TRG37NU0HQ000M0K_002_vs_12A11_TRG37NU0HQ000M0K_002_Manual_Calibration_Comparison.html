@@ -1,0 +1,44 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Customer DCM Calibration Comparison</title>
+<style>
+body{font-family:"Segoe UI",Arial,sans-serif;margin:0;background:#f4f7fa;color:#172b3a}
+header{background:#1f4e78;color:white;padding:22px 28px}
+main{padding:22px 28px} .meta{color:#dce8f2;font-size:13px;margin-top:7px}
+.cards{display:flex;gap:12px;flex-wrap:wrap;margin:0 0 18px}
+.card{background:white;border:1px solid #d7e0e8;border-radius:8px;padding:12px 16px;min-width:150px}
+.card strong{display:block;font-size:23px;margin-top:5px}
+.controls{display:flex;gap:10px;justify-content:flex-end;margin:12px 0}
+input,select{padding:9px;border:1px solid #bdc9d4;border-radius:6px;background:white}
+input{width:330px;max-width:55vw}
+.wrap{overflow:auto;max-height:75vh;background:white;border:1px solid #d7e0e8;border-radius:8px}
+table{border-collapse:collapse;width:100%;min-width:1000px}
+th{position:sticky;top:0;background:#1f4e78;color:white;text-align:left;z-index:1}
+th,td{padding:9px 11px;border-bottom:1px solid #e4ebf1;vertical-align:top;font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere}
+tr[data-change="No change"] td{background:#f4fbf6}
+tr:not([data-change="No change"]) td{background:#fff8ed}
+</style>
+<script>
+function filterRows(){
+ const q=document.getElementById('q').value.toLowerCase();
+ const status=document.getElementById('status').value;
+ document.querySelectorAll('#results tbody tr').forEach(r=>{
+  const textMatch=r.innerText.toLowerCase().includes(q);
+  const change=r.dataset.change;
+    const shared=!change.startsWith('Only in');
+    const statusMatch=!status||(status==='Changed'&&change!=='No change')||(status==='Value'&&shared&&change!=='No change')||(status==='Shared'&&shared)||change===status;
+  r.style.display=textMatch&&statusMatch?'':'none';
+ });
+}
+</script></head><body>
+<header><h1>ETAS DCM – Calibration Comparison</h1>
+<div class="meta">DCM 1: 12A11_TRG37NU0HQ000M0K_002.DCM &nbsp; | &nbsp; DCM 2: 12A11_TRG37NU0HQ000M0K_002_Manual.DCM</div></header>
+<main><p>Scope: All calibrations | Filter: Value changes only | Search: (none) | Shared labels: 46248 | Changed shared labels: 2 | Only in DCM 1: 0 | Only in DCM 2: 0</p>
+<p>Only in a file means absent from the other export, not proof of addition or deletion. DFC/PCode mappings cannot be inferred when their labels are absent.</p><div class="cards">
+<div class="card">Exported calibration rows<strong>2</strong></div>
+<div class="card">Changed shared labels in this report<strong>2</strong></div>
+<div class="card">Unchanged<strong>0</strong></div>
+</div>
+<div class="controls"><input id="q" oninput="filterRows()" placeholder="Search calibration or value...">
+<select id="status" onchange="filterRows()"><option value="">All exported rows</option><option value="Value">Value changes only</option><option value="Shared">Common labels</option><option value="Changed">All differences including file-only labels</option><option value="No change">No change</option><option>Only in DCM 1</option><option>Only in DCM 2</option></select></div>
+<div class="wrap"><table id="results"><thead><tr><th>Calibration</th><th>DCM 1 Value</th><th>DCM 2 Value</th><th>Change</th></tr></thead><tbody><tr data-change="Value/content changed"><td>CNNWSVA</td><td>WERT 3.0</td><td>WERT 4.0</td><td>Value/content changed</td></tr><tr data-change="Value/content changed"><td>DFC_CtlMsk.DFC_PFltLmp_C</td><td>WERT 512.00</td><td>WERT 128.00</td><td>Value/content changed</td></tr></tbody></table></div></main></body></html>

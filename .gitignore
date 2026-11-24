@@ -1,0 +1,25 @@
+# Python cache
+__pycache__/
+*.py[cod]
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Build artifacts
+build/
+
+# Generated output
+Output/
+output/
+
+# Temporary files
+*.log
+*.tmp
+*.bak
+
+# Sensitive files
+.env
+.env.*
+*.dcm
