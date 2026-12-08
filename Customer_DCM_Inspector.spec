@@ -1,12 +1,18 @@
 # -*- mode: python ; coding: utf-8 -*-
 
+from pathlib import Path
+from PyInstaller.utils.hooks import collect_submodules, get_package_paths
+from pya2l.parser import get_architecture
+
+parser_path = get_package_paths('pya2l')[1]
+parser_dll = str(Path(parser_path) / 'a2l_grpc' / ('a2l_grpc_windows_' + get_architecture() + '.dll'))
 
 a = Analysis(
     ['Customer_DCM_Inspector.py'],
-    pathex=[],
-    binaries=[],
-    datas=[('icon2.png', '.')],
-    hiddenimports=[],
+    pathex=[parser_path],
+    binaries=[(parser_dll, 'pya2l/a2l_grpc')],
+    datas=[('docs/VDAS_Icon.ico', 'docs'), ('docs/VDAS_GUI_Banner.png', 'docs')],
+    hiddenimports=collect_submodules('protobuf'),
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
@@ -22,7 +28,7 @@ exe = EXE(
     a.binaries,
     a.datas,
     [],
-    name='Customer_DCM_Inspector',
+    name='VDAS',
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
@@ -35,5 +41,5 @@ exe = EXE(
     target_arch=None,
     codesign_identity=None,
     entitlements_file=None,
-    icon=['icon2.png'],
+    icon=['docs/VDAS_Icon.ico'],
 )

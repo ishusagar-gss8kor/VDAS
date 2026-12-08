@@ -1,13 +1,18 @@
 import tempfile
+import os
 import unittest
 from unittest.mock import patch
 from pathlib import Path
 import tkinter as tk
+from decimal import Decimal
+
+from intelhex import IntelHex
+from A2L_HEX_Converter import generate_dcm
 
 import DCM_DFC_Analyzer as engine
 from Customer_DCM_Inspector import (AssessmentStudio, application_directory, assess_inputs,
                                    assessment_findings, export_report_bundle,
-                                   parse_pcode_filter, report_output_paths, select_rows)
+                                   main, parse_pcode_filter, report_output_paths, select_rows)
 
 
 SAMPLE = '''* Dataset: Project\\Demo
@@ -114,12 +119,19 @@ class AssessmentTests(unittest.TestCase):
         html_path = Path(self.temp.name) / 'report.html'
         engine.write_html(result, html_path)
         self.assertIn('0x123456', html_path.read_text(encoding='utf-8'))
+        document = html_path.read_text(encoding='utf-8')
+        self.assertIn(engine.ASSESSMENT_TITLE, document)
+        self.assertIn(engine.ASSESSMENT_DESCRIPTION, document)
+        self.assertIn('mailto:ishu.sagar@bosch.com', document)
+        self.assertNotIn('ETAS DCM', document)
+        self.assertIn('data:image/x-icon;base64,', document)
         if engine.Workbook is not None:
             from openpyxl import load_workbook
             excel_path = Path(self.temp.name) / 'report.xlsx'
             engine.write_excel(result, excel_path)
             workbook = load_workbook(excel_path)
             self.assertEqual(len(workbook.sheetnames), 5)
+            self.assertEqual(workbook['DCM Information']['A1'].value, engine.ASSESSMENT_TITLE)
             self.assertEqual(workbook['Calibration Inventory'].max_row, len(result['calibration_rows']) + 3)
             self.assertEqual(workbook['DFC Overview']['E4'].value, '0x123456')
             workbook.close()
@@ -167,9 +179,14 @@ class AssessmentTests(unittest.TestCase):
                 self.assertIn('0x123456', outputs[0].read_text(encoding='utf-8'))
                 self.assertIn('0x123556', outputs[1].read_text(encoding='utf-8'))
                 self.assertNotIn('<td>No change</td>', outputs[2].read_text(encoding='utf-8'))
+                document = outputs[2].read_text(encoding='utf-8')
+                self.assertIn(engine.COMPARISON_TITLE, document)
+                self.assertIn(engine.COMPARISON_DESCRIPTION, document)
+                self.assertIn('mailto:ishu.sagar@bosch.com', document)
             else:
                 from openpyxl import load_workbook
                 workbook = load_workbook(outputs[2])
+                self.assertEqual(workbook.active['A1'].value, engine.COMPARISON_TITLE)
                 self.assertEqual(workbook.active.max_row, 4)
                 workbook.close()
         collisions = report_output_paths(Path(self.temp.name), self.primary,
@@ -181,6 +198,12 @@ class AssessmentTests(unittest.TestCase):
         root.withdraw()
         app = AssessmentStudio(root)
         self.addCleanup(root.destroy)
+        app.set_busy(True, 'Assessing')
+        root.update_idletasks()
+        self.assertEqual(app.busy_overlay.winfo_manager(), 'place')
+        self.assertGreater(float(app.busy_progress.cget('maximum')), 0)
+        app.set_busy(False, 'Ready')
+        self.assertEqual(app.busy_overlay.winfo_manager(), '')
         app.display_result((engine.analyze(self.primary), None, None, (self.primary, None)))
         self.assertEqual(Path(app.output_path.get()), application_directory() / 'reports')
         self.assertGreater(app.header_icon.width(), 0)
@@ -188,10 +211,20 @@ class AssessmentTests(unittest.TestCase):
         self.assertEqual(len(app.views['inventory'].rows), 7)
         self.assertEqual(len(app.views['overview'].rows), 1)
         self.assertEqual(len(app.views['parameters'].rows), 4)
+        self.assertEqual(app.metric_values['calibrations'].get(), '7')
+        self.assertEqual(app.metric_values['dfcs'].get(), '1')
+        self.assertEqual(app.metric_values['changed'].get(), '--')
         view = app.views['dinh']
         view.tree.selection_set('0')
         view.show_detail()
         self.assertIn('FID_B', view.detail.get('1.0', 'end'))
+        self.assertTrue(view.detail_visible.get())
+        view.detail_visible.set(False)
+        view.toggle_details()
+        self.assertEqual(len(view.pane.panes()), 1)
+        view.detail_visible.set(True)
+        view.toggle_details()
+        self.assertEqual(len(view.pane.panes()), 2)
         view = app.views['overview']
         view.pcodes.set('P1234')
         view.refresh()
@@ -213,7 +246,154 @@ class AssessmentTests(unittest.TestCase):
         self.assertEqual(view.filtered[0][0], '0')
         view.sort(0)
         self.assertEqual(view.filtered[0][0], '599')
+        other = Path(self.temp.name) / 'comparison.dcm'
+        other.write_text(SAMPLE.replace('WERT 3', 'WERT 4'), encoding='utf-8')
+        app.display_result(assess_inputs(self.primary, other))
+        self.assertEqual(app.metric_values['changed'].get(), '1')
+        self.assertEqual(app.metric_values['shared'].get(), '7')
+        root.deiconify()
+        root.geometry('1100x740')
+        root.update()
+        comparison_view = app.views['comparison']
+        self.assertGreater(comparison_view.tree.winfo_height(), 100)
+        self.assertGreater(comparison_view.next_button.winfo_height(), 10)
+        self.assertGreater(app.banner_image.width(), 0)
         app.root.after_cancel(app.poll_id)
+
+
+class ConversionTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.folder = Path(self.temp.name)
+        self.a2l = self.folder / 'sample.a2l'
+        self.hex = self.folder / 'sample.hex'
+        self.output = self.folder / 'generated.dcm'
+        self.a2l.write_text('''ASAP2_VERSION 1 60
+/begin PROJECT Demo "Demo"
+ /begin MODULE DemoModule "ECU"
+  /begin MOD_COMMON "" BYTE_ORDER MSB_FIRST ALIGNMENT_WORD 2 /end MOD_COMMON
+  /begin RECORD_LAYOUT Scalar FNC_VALUES 1 UWORD COLUMN_DIR DIRECT /end RECORD_LAYOUT
+  /begin RECORD_LAYOUT Array FNC_VALUES 1 UBYTE COLUMN_DIR DIRECT /end RECORD_LAYOUT
+  /begin COMPU_METHOD Identity "" RAT_FUNC "%8.0" "" COEFFS 0 1 0 0 0 1 /end COMPU_METHOD
+  /begin CHARACTERISTIC DFES_DTCO.DFC_Test_C "Test event" VALUE 0x1000 Scalar 0 Identity 0 65535 /end CHARACTERISTIC
+  /begin CHARACTERISTIC DFES_FaultTyp.DFC_Test_C "" VALUE 0x1002 Scalar 0 Identity 0 65535 /end CHARACTERISTIC
+  /begin CHARACTERISTIC DFC_Array_CA "" VAL_BLK 0x1004 Array 0 Identity 0 255 NUMBER 2 /end CHARACTERISTIC
+ /end MODULE
+/end PROJECT
+''', encoding='ascii')
+        memory = IntelHex()
+        memory.puts(0x1000, bytes([0x12, 0x34, 0, 0x56, 3, 4]))
+        memory.write_hex_file(str(self.hex))
+
+    def test_conversion_bypasses_corporate_proxy(self):
+        proxy_settings = {key: 'http://127.0.0.1:1' for key in
+                          ('grpc_proxy', 'https_proxy', 'http_proxy', 'HTTPS_PROXY', 'HTTP_PROXY')}
+        proxy_settings.update({'no_proxy': '', 'NO_PROXY': '', 'no_grpc_proxy': ''})
+        with patch.dict(os.environ, proxy_settings):
+            generate_dcm(self.a2l, self.hex, self.output)
+            self.assertEqual(os.environ['grpc_proxy'], proxy_settings['grpc_proxy'])
+            self.assertEqual(os.environ['no_proxy'], '')
+        result = engine.analyze(self.output)
+        self.assertEqual(result['rows'][0]['PCode_3Byte'], '0x123456')
+
+    def test_hex_assessment_and_mixed_comparison(self):
+        result, secondary, rows, paths = assess_inputs(self.hex, primary_a2l=self.a2l,
+                                                       generated_folder=self.folder / 'output')
+        self.assertEqual(result['rows'][0]['PCode_3Byte'], '0x123456')
+        self.assertTrue(paths[0].is_file())
+        self.assertEqual(paths[0], self.hex)
+        self.assertEqual(result['metadata']['Input file'], 'sample.hex')
+        report = report_output_paths(self.folder, paths[0], None, 'xlsx')[0]
+        self.assertEqual(report.name, 'sample_VDAS_Assessment_Report.xlsx')
+        self.assertEqual(result['metadata']['Calibrations unavailable in HEX'], 0)
+        result, secondary, rows, paths = assess_inputs(self.hex, Path(result['analysis_path']), primary_a2l=self.a2l,
+                                                       generated_folder=self.folder / 'output')
+        self.assertTrue(all(row['Change'] == 'No change' for row in rows))
+        with self.assertRaisesRegex(ValueError, 'matching A2L'):
+            assess_inputs(self.hex)
+
+    def test_missing_data_is_explicit_and_atomic(self):
+        memory = IntelHex(str(self.hex))
+        del memory[0x1005]
+        memory.write_hex_file(str(self.hex))
+        self.output.write_text('previous output', encoding='ascii')
+        with self.assertRaisesRegex(ValueError, 'No partial DCM'):
+            generate_dcm(self.a2l, self.hex, self.output, allow_missing=True)
+        self.assertEqual(self.output.read_text(), 'previous output')
+        del memory[0x1004]
+        memory.write_hex_file(str(self.hex))
+        omissions = []
+        generate_dcm(self.a2l, self.hex, self.output, allow_missing=True, omissions=omissions)
+        self.assertEqual(omissions, ['DFC_Array_CA'])
+        self.assertIn('* Unavailable in HEX: DFC_Array_CA', self.output.read_text())
+
+    def test_truncated_record_with_missing_first_byte(self):
+        memory = IntelHex(str(self.hex))
+        del memory[0x1004]
+        memory.write_hex_file(str(self.hex))
+        with self.assertRaisesRegex(ValueError, 'No partial DCM'):
+            generate_dcm(self.a2l, self.hex, self.output, allow_missing=True)
+        self.assertFalse(self.output.exists())
+
+    def test_command_line_conversion_and_hex_pair(self):
+        with patch('sys.argv', ['inspector', '--a2l', str(self.a2l), '--hex', str(self.hex), '--dcm-output', str(self.output)]):
+            main()
+        self.assertTrue(self.output.exists())
+        result, secondary, rows, paths = assess_inputs(self.hex, self.hex, primary_a2l=self.a2l,
+                                                       comparison_a2l=self.a2l, generated_folder=self.folder / 'pair')
+        self.assertEqual(paths, (self.hex, self.hex))
+        self.assertNotEqual(result['analysis_path'], secondary['analysis_path'])
+        self.assertTrue(all(row['Change'] == 'No change' for row in rows))
+
+    def test_unsupported_layout_and_source_protection(self):
+        self.a2l.write_text(self.a2l.read_text().replace('UWORD COLUMN_DIR DIRECT', 'UWORD COLUMN_DIR PWORD'), encoding='ascii')
+        with self.assertRaisesRegex(ValueError, 'Indirect'):
+            generate_dcm(self.a2l, self.hex, self.output)
+        self.assertFalse(self.output.exists())
+        with self.assertRaisesRegex(ValueError, 'separate .dcm'):
+            generate_dcm(self.a2l, self.hex, self.hex)
+
+    def test_textual_axes_and_strings_in_inventory(self):
+        self.output.write_text('TEXTSTRING ID\n TEXT "demo"\nEND\n'
+                               'STUETZSTELLENVERTEILUNG Modes 2\n ST_TX/X "A" "B"\nEND\n')
+        result = engine.analyze(self.output)
+        self.assertEqual(len(result['calibration_rows']), 2)
+        self.assertEqual([row['Data Points'] for row in result['calibration_rows']], [1, 2])
+
+    def test_supplied_inca_reference(self):
+        datasets = Path(__file__).parent / 'Datasets'
+        a2l = datasets / 'MG1CW092N1_12A11.a2l'
+        hex_path = datasets / 'TRG37NU0HQ000M0K_002.hex'
+        reference_path = datasets / '12A11_TRG37NU0HQ000M0K_002.DCM'
+        if not all(path.is_file() for path in (a2l, hex_path, reference_path)):
+            self.skipTest('Customer reference files are not present.')
+        omissions = []
+        generate_dcm(a2l, hex_path, self.output, allow_missing=True, omissions=omissions)
+        self.assertEqual(len(omissions), 6)
+        actual, expected = engine.analyze(self.output), engine.analyze(reference_path)
+        for key in ('rows', 'config_summary_rows', 'dinh_rows'):
+            self.assertEqual(actual[key], expected[key], key)
+        for key in ('Software Version', 'ECU', 'CPU type'):
+            self.assertEqual(actual['metadata'][key], expected['metadata'][key])
+        generated, reference = engine.extract_all_comparison_blocks(self.output), engine.extract_all_comparison_blocks(reference_path)
+        self.assertEqual(generated.keys(), reference.keys())
+        differences = 0
+        for name in reference:
+            left, right = engine.comparison_signature(generated[name]), engine.comparison_signature(reference[name])
+            self.assertEqual(left[:2], right[:2], name)
+            self.assertEqual(len(left[2]), len(right[2]), name)
+            differences += left != right
+            for (left_keyword, left_values), (right_keyword, right_values) in zip(left[2], right[2]):
+                self.assertEqual(left_keyword, right_keyword, name)
+                self.assertEqual(len(left_values), len(right_values), name)
+                for left_value, right_value in zip(left_values, right_values):
+                    if isinstance(left_value, Decimal) and isinstance(right_value, Decimal):
+                        quantum = Decimal(1).scaleb(right_value.as_tuple().exponent)
+                        self.assertLessEqual(abs(left_value - right_value), quantum, name)
+                    else:
+                        self.assertEqual(left_value, right_value, name)
+        self.assertLessEqual(differences, 6)
 
 
 if __name__ == '__main__':

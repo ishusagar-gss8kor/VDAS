@@ -391,7 +391,7 @@ def extract_metadata(text, path):
 
 DSM_SCOPE_RE = re.compile(r'(?i)(?:DFC_|FID_|DINH_|DSMAppl_|DSMAD|Dsmad|SMAD|DIUMPR|IUMPR|INHIB|DFES_(?:DTCO|FaultTyp|Cls))')
 DSM_BLOCK_TYPES = (
-    'FESTWERT', 'FESTWERTEBLOCK', 'FESTKENNLINIE', 'FESTKENNFELD',
+    'FESTWERT', 'FESTWERTEBLOCK', 'FESTKENNLINIE', 'FESTKENNFELD', 'TEXTSTRING',
     'KENNLINIE', 'KENNFELD', 'STUETZSTELLENVERTEILUNG',
     'GRUPPENKENNLINIE', 'GRUPPENKENNFELD',
 )
@@ -431,7 +431,7 @@ def canonical_block_payload(block):
     cleaned = []
     # Scalar values and curve/map/array axes are represented by WERT, ST/X, ST/Y.
     # TEXT is retained for DINH_FId / DINH_Lim and other textual calibration arrays.
-    data_re = re.compile(r'^\s*(?:WERT|ST/X|ST/Y|TEXT|WERTELIST|ST/X_LIST|ST/Y_LIST)\b', re.I)
+    data_re = re.compile(r'^\s*(?:WERT|ST/X|ST/Y|ST_TX/X|ST_TX/Y|TEXT|WERTELIST|ST/X_LIST|ST/Y_LIST)\b', re.I)
     for line in block.splitlines()[1:]:
         if re.match(r'^\s*END\s*$', line, re.I):
             continue
@@ -533,6 +533,29 @@ def comparison_report_context(rows, scope='DSM', status='All', query=''):
             'Only in DCM 2': sum(row['Change'] == 'Only in DCM 2' for row in rows)}
 
 
+ASSESSMENT_TITLE = 'Vehicle Diagnostics Assessment Report'
+ASSESSMENT_DESCRIPTION = ('Comprehensive assessment of a customer vehicle dataset, including DFC, DTC, '
+                          'diagnostic configurations, DINH, and related calibration information.')
+COMPARISON_TITLE = 'Vehicle Diagnostics Comparison Report'
+COMPARISON_DESCRIPTION = ('Comparative assessment of two customer vehicle datasets, highlighting added, removed, '
+                          'modified, and unchanged diagnostic configurations and calibrations.')
+
+
+def report_icon():
+    import base64
+    icon = Path(getattr(sys, '_MEIPASS', Path(__file__).resolve().parent)) / 'docs' / 'VDAS_Icon.ico'
+    return '<link rel="icon" href="data:image/x-icon;base64,' + base64.b64encode(icon.read_bytes()).decode('ascii') + '">'
+
+
+def report_footer():
+    return '''<footer style="padding:22px 28px;border-top:1px solid #d7e0e8;color:#496171;font-size:12px;line-height:1.8;text-align:center">
+<strong>Report generated using VDAS – Vehicle Diagnostics Assessment Studio</strong><br>
+Developed &amp; Maintained by <strong>MS/EPK-PS</strong><br>
+Tool Support &amp; Feedback: <a href="mailto:ishu.sagar@bosch.com"><strong>Sagar Ishu (MS/EPK-PJ3-PS)</strong></a><br>
+For internal engineering analysis and interim assessment purposes only.
+</footer>'''
+
+
 def write_comparison_excel(path_a, path_b, rows, output_path, context=None):
     if Workbook is None:
         raise RuntimeError('openpyxl is required. Run: py -m pip install openpyxl')
@@ -540,9 +563,9 @@ def write_comparison_excel(path_a, path_b, rows, output_path, context=None):
     ws = wb.active
     ws.title = 'Calibration Comparison'
     headers = ['Calibration', 'DCM 1 Value', 'DCM 2 Value', 'Change']
-    _style_sheet(ws, 'Customer DCM – Calibration Comparison', headers)
-    ws['A2'] = f'DCM 1: {Path(path_a).name}'
-    ws['B2'] = f'DCM 2: {Path(path_b).name}'
+    _style_sheet(ws, COMPARISON_TITLE, headers)
+    ws['A2'] = f'Input 1: {Path(path_a).name}'
+    ws['B2'] = f'Input 2: {Path(path_b).name}'
     for i, row in enumerate(rows, 4):
         for j, key in enumerate(headers, 1):
             cell = ws.cell(i, j, row[key])
@@ -557,6 +580,9 @@ def write_comparison_excel(path_a, path_b, rows, output_path, context=None):
     summary = wb.create_sheet('Comparison Summary')
     _style_sheet(summary, 'Comparison Scope and Coverage', ['Field', 'Value'])
     details = dict(context or comparison_report_context(rows))
+    details['Report description'] = COMPARISON_DESCRIPTION
+    details['Input 1'] = Path(path_a).name
+    details['Input 2'] = Path(path_b).name
     details['Exported rows'] = len(rows)
     details['Interpretation'] = 'Only in a file means absent from the other export, not proof of addition or deletion.'
     for index, (key, value) in enumerate(details.items(), 4):
@@ -577,7 +603,7 @@ def write_comparison_html(path_a, path_b, rows, output_path, context=None):
         table_rows.append(f'<tr data-change="{html.escape(change)}">{cells}</tr>')
     doc = f"""<!doctype html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Customer DCM Calibration Comparison</title>
+<title>{COMPARISON_TITLE}</title>{report_icon()}
 <style>
 body{{font-family:"Segoe UI",Arial,sans-serif;margin:0;background:#f4f7fa;color:#172b3a}}
 header{{background:#1f4e78;color:white;padding:22px 28px}}
@@ -608,8 +634,8 @@ function filterRows(){{
  }});
 }}
 </script></head><body>
-<header><h1>ETAS DCM – Calibration Comparison</h1>
-<div class="meta">DCM 1: {html.escape(Path(path_a).name)} &nbsp; | &nbsp; DCM 2: {html.escape(Path(path_b).name)}</div></header>
+<header><h1>{COMPARISON_TITLE}</h1><p>{COMPARISON_DESCRIPTION}</p>
+<div class="meta">Input 1: {html.escape(Path(path_a).name)} &nbsp; | &nbsp; Input 2: {html.escape(Path(path_b).name)}</div></header>
 <main><p>{html.escape(' | '.join(f'{key}: {value}' for key, value in context.items()))}</p>
 <p>Only in a file means absent from the other export, not proof of addition or deletion. DFC/PCode mappings cannot be inferred when their labels are absent.</p><div class="cards">
 <div class="card">Exported calibration rows<strong>{len(rows)}</strong></div>
@@ -618,7 +644,7 @@ function filterRows(){{
 </div>
 <div class="controls"><input id="q" oninput="filterRows()" placeholder="Search calibration or value...">
 <select id="status" onchange="filterRows()"><option value="">All exported rows</option><option value="Value">Value changes only</option><option value="Shared">Common labels</option><option value="Changed">All differences including file-only labels</option><option value="No change">No change</option><option>Only in DCM 1</option><option>Only in DCM 2</option></select></div>
-<div class="wrap"><table id="results"><thead><tr>{''.join(f'<th>{h}</th>' for h in headers)}</tr></thead><tbody>{''.join(table_rows)}</tbody></table></div></main></body></html>"""
+<div class="wrap"><table id="results"><thead><tr>{''.join(f'<th>{h}</th>' for h in headers)}</tr></thead><tbody>{''.join(table_rows)}</tbody></table></div></main>{report_footer()}</body></html>"""
     Path(output_path).write_text(doc, encoding='utf-8')
 
 
@@ -680,7 +706,10 @@ def write_excel(result, output_path):
     info.title = 'DCM Information'
 
     meta_headers = ['Field', 'Value']
-    _style_sheet(info, 'ETAS DCM – DCM Information', meta_headers)
+    _style_sheet(info, ASSESSMENT_TITLE, meta_headers)
+    info['A2'] = ASSESSMENT_DESCRIPTION
+    info['A2'].alignment = Alignment(wrap_text=True, vertical='top')
+    info.row_dimensions[2].height = 42
     rr = 4
     for k, v in result['metadata'].items():
         info.cell(rr, 1, k)
@@ -702,7 +731,7 @@ def write_excel(result, output_path):
 
     overview = wb.create_sheet('DFC Overview')
     overview_headers = ['DFC', 'Description', 'DTCO (DFES_DTCO.DFC_xxx_C)', 'FTB (DFES_FaultTyp.DFC_xxx_C)', '3-Byte PCode']
-    _style_sheet(overview, 'ETAS DCM – DFC Overview', overview_headers)
+    _style_sheet(overview, 'VDAS - DFC Overview', overview_headers)
     for i, row in enumerate(result['rows'], 4):
         overview.cell(i, 1, f"DFC_{row['DFC']}")
         overview.cell(i, 2, row['Description'])
@@ -719,7 +748,7 @@ def write_excel(result, output_path):
 
     config = wb.create_sheet('DFC Configuration')
     config_headers = ['DFC', 'Control Mask DFC_CtlMsk.DFC_xxx_C', 'Disable Mask DFC_DisblMsk.DFC_xxx_C', 'Fault Class Mask DFES_Cls.DFC_xxx_C', 'Static Priority and Tester Visibility Class']
-    _style_sheet(config, 'ETAS DCM – DFC Configuration', config_headers)
+    _style_sheet(config, 'VDAS - DFC Configuration', config_headers)
     for i, row in enumerate(result['config_summary_rows'], 4):
         vals = [row['DFC'], row['Control Mask'], row['Disable Mask'], row['DFC Class'], row['Static Priority and Tester Visibility Class']]
         for c, v in enumerate(vals, 1):
@@ -738,7 +767,7 @@ def write_excel(result, output_path):
 
     dinh = wb.create_sheet('DINH Assessment')
     dinh_headers = ['DFC', 'Inhibitable FID / Inhibit Limit Condition', 'FID Count']
-    _style_sheet(dinh, 'ETAS DCM – DINH Assessment', dinh_headers)
+    _style_sheet(dinh, 'VDAS - DINH Assessment', dinh_headers)
     for i, row in enumerate(result['dinh_rows'], 4):
         dinh.cell(i, 1, row['DFC'])
         dinh.cell(i, 2, row['Inhibitable FIDs and Limit Conditions'])
@@ -760,7 +789,7 @@ def write_excel(result, output_path):
         dinh.row_dimensions[row_idx].height = max(18, min(240, 18 * max(1, pair_count)))
 
     inventory = wb.create_sheet('Calibration Inventory')
-    _style_sheet(inventory, 'ETAS DCM - Calibration Inventory', INVENTORY_HEADERS)
+    _style_sheet(inventory, 'VDAS - Calibration Inventory', INVENTORY_HEADERS)
     for row in result.get('calibration_rows', []):
         inventory.append([row[key] for key in INVENTORY_HEADERS])
     count = len(result.get('calibration_rows', []))
@@ -830,7 +859,7 @@ def write_html(result, output_path):
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ETAS DCM DFC Analyzer</title>
+<title>{ASSESSMENT_TITLE}</title>{report_icon()}
 <style>
 :root {{--navy:#173F67;--navy2:#1F4E78;--bg:#F4F7FA;--text:#172B3A;--muted:#66788A;--border:#D7E0E8}}
 * {{box-sizing:border-box}}
@@ -896,7 +925,7 @@ function filterTable(id,value){{
 <body>
 <div class="app">
 <aside class="sidebar">
- <div class="brand"><div class="brand-title">ETAS DCM Analyzer</div><div class="brand-sub">Assessment &amp; calibration analysis</div></div>
+ <div class="brand"><div class="brand-title">VDAS</div><div class="brand-sub">Vehicle Diagnostics Assessment Studio</div></div>
  <div class="nav-title">Navigation</div>
  <nav class="nav">
   <button class="active" onclick="showView('info',this)">DCM Information</button>
@@ -912,8 +941,8 @@ function filterTable(id,value){{
  <div class="content">
     {assessment_notice}
   <section id="info" class="page active">
-   <h1>ETAS DCM – DCM Information</h1>
-   <div class="page-subtitle">Overview of the input DCM and analysis scope</div>
+    <h1>{ASSESSMENT_TITLE}</h1>
+    <div class="page-subtitle">{ASSESSMENT_DESCRIPTION}</div>
    <div class="cards">{''.join(f'<div class="card"><span class="card-label">{html.escape(k)}</span><span class="card-value">{html.escape(str(v))}</span></div>' for k,v in stats)}</div>
    <div class="section-card"><div class="section-title">DCM Details</div><div class="meta-grid">{''.join(f'<div class="meta-key">{html.escape(str(k))}</div><div class="meta-value">{html.escape(str(v))}</div>' for k,v in info_rows)}</div></div>
   </section>
@@ -948,7 +977,7 @@ function filterTable(id,value){{
      <div class="tablewrap">{html_table(INVENTORY_HEADERS, inventory_rows, 'inventoryTbl')}</div></div>
     </section>
  </div>
-</main>
+{report_footer()}</main>
 </div>
 </body>
 </html>'''
